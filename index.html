@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMC daily scanner</title>
+<style>
+body{margin:0;background:#0d171c;color:#e6eff2;font:15px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px 16px}h1{margin:0;font-size:24px}
+.mute{color:#9bb0b9;font-size:13px}.scroll{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #27404a;padding:8px;text-align:left;white-space:nowrap}
+input,select,button{font:inherit;background:#14232a;color:inherit;border:1px solid #27404a;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}.up{color:#4fd199}.wt{color:#f0bd4f}svg{display:block;font:11px system-ui}
+</style></head><body><main>
+<h1>SMC daily scanner</h1><p class="mute" id="info">Loading...</p>
+<input id="q" placeholder="Stock search" aria-label="Stock search">
+<select id="st" aria-label="Status"><option value="">Sab</option><option value="1">BUY zone mein</option><option value="0">Pullback ka wait</option></select>
+<button id="csv">CSV download</button>
+<div class="scroll"><table id="t"></table></div>
+<section id="chart"></section>
+<p class="mute">Sirf educational. SEBI-registered investment advice nahi. Data Yahoo Finance (unofficial) se, trade se pehle apne chart pe verify karo.</p>
+</main><script>
+const $=id=>document.getElementById(id);let D={hits:[]},view=[];
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const HEAD=["Stock","Status","Close","Entry","Stop loss","Target","R:R"];
+const row=h=>[h.sym,h.ready?"BUY zone mein":"Pullback ka wait",h.close.toFixed(2),h.entry.toFixed(2),h.sl.toFixed(2),h.target.toFixed(2),"1:"+h.rr.toFixed(1)];
+function logic(h){const k=h.candles,f=x=>x.toFixed(2);return[
+ "Liquidity sweep: "+k[h.sj].d+" ka swing low "+f(k[h.sj].l)+" tha, "+k[h.i].d+" ko "+f(k[h.i].l)+" tak sweep hokar "+f(k[h.i].c)+" pe close hua.",
+ "CHoCH/BOS: "+k[h.bos].d+" ko close "+f(k[h.bos].c)+", swing high "+f(k[h.sh].h)+" ke upar.",
+ "Entry "+f(h.entry)+(h.useFvg?": bullish FVG, discount zone mein.":": sweep ke baad wali leg ka 50%."),
+ "Stop loss "+f(h.sl)+": sweep low ke thoda neeche.","Target "+f(h.target)+": pichhle 120 din ka high. R:R 1:"+h.rr.toFixed(1)+"."]}
+function svg(t,a,x){const e=document.createElementNS("http://www.w3.org/2000/svg",t);for(const p in a)e.setAttribute(p,a[p]);if(x!=null)e.textContent=x;return e}
+function chart(h){
+ const k=h.candles,n=k.length,W=n*10+140,H=380;
+ const max=Math.max(h.target,...k.map(c=>c.h)),min=Math.min(h.sl,...k.map(c=>c.l));
+ const X=i=>10+i*10,Y=v=>20+(max-v)/(max-min)*(H-50);
+ const g=svg("svg",{width:W,height:H}),add=(t,a,x)=>g.appendChild(svg(t,a,x));
+ k.forEach((c,i)=>{const col=c.c>=c.o?"#4fd199":"#ff8a80";add("line",{x1:X(i),x2:X(i),y1:Y(c.h),y2:Y(c.l),stroke:col});add("rect",{x:X(i)-3,width:6,y:Y(Math.max(c.o,c.c)),height:Math.max(1,Math.abs(Y(c.o)-Y(c.c))),fill:col})});
+ [[h.sj,h.i,k[h.sj].l],[h.sh,h.bos,k[h.sh].h]].forEach(([a,b,v])=>add("line",{x1:X(a),x2:X(b),y1:Y(v),y2:Y(v),stroke:"#e6eff2","stroke-dasharray":"3 3"}));
+ [["1",h.i,Y(k[h.i].l)+14],["2",h.bos,Y(k[h.bos].h)-8]].forEach(([t,i,y])=>add("text",{x:X(i),y,"text-anchor":"middle",fill:"#4fc0dd","font-weight":700},t));
+ [["Target",h.target,"#4fd199"],["Entry",h.entry,"#f0bd4f"],["SL",h.sl,"#ff8a80"]].forEach(([t,v,col])=>{add("line",{x1:X(h.i),x2:n*10+10,y1:Y(v),y2:Y(v),stroke:col});add("text",{x:n*10+16,y:Y(v)+4,fill:col},t+" "+v.toFixed(2))});
+ add("text",{x:10,y:H-8,fill:"#9bb0b9"},k[0].d);add("text",{x:n*10,y:H-8,fill:"#9bb0b9","text-anchor":"end"},k[n-1].d);
+ const box=el("div",null,"scroll"),ol=el("ol");box.append(g);logic(h).forEach(x=>ol.append(el("li",x)));
+ $("chart").replaceChildren(el("h2",h.sym),box,el("p","1 = sweep, 2 = CHoCH/BOS","mute"),ol);
+ box.scrollLeft=box.scrollWidth;$("chart").scrollIntoView();
+}
+function draw(){
+ const q=$("q").value.trim().toUpperCase(),s=$("st").value;
+ view=D.hits.filter(h=>h.sym.includes(q)&&(s===""||+h.ready===+s));
+ const tr=(cells,tag)=>{const r=el("tr");cells.forEach(c=>r.append(el(tag,c)));return r};
+ $("t").replaceChildren(tr([...HEAD,""],"th"),...view.map(h=>{const r=tr(row(h),"td");r.children[1].className=h.ready?"up":"wt";const b=el("button","Chart");b.onclick=()=>chart(h);const td=el("td");td.append(b);r.append(td);return r}));
+ if(!view.length){const r=el("tr"),td=el("td","Koi setup nahi.");td.colSpan=8;r.append(td);$("t").append(r)}
+}
+$("q").oninput=$("st").onchange=draw;
+$("csv").onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([[HEAD,...view.map(row)].map(r=>r.join(",")).join("\n")],{type:"text/csv"}));a.download="smc-"+D.date+".csv";a.click()};
+function load(){fetch("data.json?t="+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;$("info").textContent="Data "+d.date+" tak. "+d.checked+"/"+d.total+" stocks check, "+d.hits.length+" setups.";draw()}).catch(()=>$("info").textContent="data.json abhi nahi mila. GitHub Actions mein scan ek baar chalao.")}
+load();setInterval(load,6e5);
+</script></body></html>
